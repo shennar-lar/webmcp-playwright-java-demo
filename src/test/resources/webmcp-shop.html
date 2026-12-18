@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>WebMCP Mini Shop</title>
+</head>
+<body>
+<h1>WebMCP Mini Shop</h1>
+<button id="add-apple-btn" onclick="addItem('apple', 1)">Add Apple ($2)</button>
+<button id="clear-cart-btn" onclick="clearCart()">Clear Cart</button>
+
+<p>Items in cart: <span id="cart-count">0</span></p>
+<p>Total: <span id="cart-total">$0</span></p>
+
+<script>
+    const PRICES = { apple: 2, banana: 1 };
+    let cart = { apple: 0, banana: 0 };
+
+    function render() {
+      const count = cart.apple + cart.banana;
+      const total = cart.apple * PRICES.apple + cart.banana * PRICES.banana;
+      document.getElementById("cart-count").textContent = String(count);
+      document.getElementById("cart-total").textContent = "$" + total;
+      return { count, total, cart: { ...cart } };
+    }
+
+    function addItem(sku, qty) {
+      if (!PRICES[sku] || !Number.isInteger(qty) || qty < 1) {
+        return { ok: false, error: "Invalid sku or quantity" };
+      }
+      cart[sku] += qty;
+      return { ok: true, ...render() };
+    }
+
+    function clearCart() {
+      cart = { apple: 0, banana: 0 };
+      return render();
+    }
+
+    // Feature-detect both document.modelContext (Chrome 156+) and navigator.modelContext
+    const mc = document.modelContext || navigator.modelContext;
+    if (mc) {
+      mc.registerTool({
+        name: "add_to_cart",
+        description: "Add an item (apple or banana) with a positive integer quantity to the cart.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            sku: { type: "string", enum: ["apple", "banana"] },
+            qty: { type: "integer", minimum: 1 }
+          },
+          required: ["sku", "qty"]
+        },
+        execute: async ({ sku, qty }) => {
+          const res = addItem(sku, qty);
+          if (!res.ok) {
+            return { isError: true, content: [{ type: "text", text: res.error }] };
+          }
+          return { content: [{ type: "text", text: `Added ${qty} ${sku}. Total: $${res.total}` }] };
+        }
+      });
+
+      mc.registerTool({
+        name: "get_cart",
+        description: "Get current cart item count and dollar total.",
+        inputSchema: { type: "object", properties: {} },
+        annotations: { readOnlyHint: true },
+        execute: async () => {
+          const state = render();
+          return { content: [{ type: "text", text: JSON.stringify(state) }] };
+        }
+      });
+
+      mc.registerTool({
+        name: "clear_cart",
+        description: "Remove all items from the shopping cart.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => {
+          const state = clearCart();
+          return { content: [{ type: "text", text: JSON.stringify(state) }] };
+        }
+      });
+    }
+</script>
+</body>
+</html>
